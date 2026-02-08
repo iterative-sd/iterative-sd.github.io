@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Towards Active Synthetic Data Generation for Finetuning Language Models</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Source+Sans+Pro:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <!-- MathJax for mathematical notation -->
+    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1 class="title">Towards Active Synthetic Data Generation for Finetuning Language Models</h1>
+            
+            <div class="authors">
+                <span class="author">Samuel Kessler<sup>1</sup></span>,
+                <span class="author">Menglin Xia<sup>1</sup></span>,
+                <span class="author">Daniel Madrigal Diaz<sup>1</sup></span>,
+                <span class="author">Dongge Han<sup>1</sup></span>,
+                <span class="author">Helia Hashemi<sup>1</sup></span>,
+                <span class="author">Saravan Rajmohan<sup>1</sup></span>,
+                <span class="author">Victor Ruehle<sup>1</sup></span>,
+                <span class="author">Jordan T. Ash<sup>2</sup></span>
+            </div>
+            
+            <div class="affiliations">
+                <span><sup>1</sup>Microsoft</span>,
+                <span><sup>2</sup>Microsoft Research NYC</span>
+            </div>
+            
+            <div class="links">
+                <a href="https://arxiv.org/abs/2512.00884" class="btn">[Paper]</a>
+                <a href="#" class="btn disabled">[Code (Coming Soon)]</a>
+            </div>
+        </header>
+
+        <section class="abstract">
+            <h2>Abstract</h2>
+            <p>
+                A common and effective means for improving language model capabilities involves finetuning a "student" language model's parameters on generations from a more proficient "teacher" model. 
+                Termed "synthetic data", these generations are often produced before any student finetuning, but some work has considered generating new synthetic samples as training progresses. 
+                This paper studies and advocates for the latter case, where data are generated in an iterative, closed-loop fashion that is guided by the current state of the student model. 
+                For a fixed budget of generated samples, or a budget in terms of compute spent querying a teacher, we show that this curation of finetuning data affords improved student performance over static generation. 
+                Further, while there have been several LLM-specific methods proposed that operate in this regime, we find that simple, inexpensive selection criteria from the active learning literature tend to be most performant. 
+                We validate these claims across four mathematical and logical reasoning datasets using four different small language models.
+            </p>
+        </section>
+
+        <section class="teaser">
+            <h2>Active Synthetic Data Generation Overview</h2>
+            <div class="figure-container">
+                <img src="figures/headline_ikd_new.drawio.png" alt="Teaser figure showing active synthetic data generation pipeline" class="teaser-image">
+                <p class="caption"><strong>Figure 1: Overview of iterative synthetic data generation.</strong> The student model guides synthetic data generation by prioritizing which data are used as an example for the teacher model to generate a new synthetic data point. The student finetunes on teacher generated synthetic instruction data.</p>
+            </div>
+            <ul class="key-points">
+                <li>Synthetic data is a very effective tool for post-training, especially when instruction datasets are small.</li>
+                <li>Pruning a large portion of synthetic data yields similar performance to using all of it, indicating redundancy.</li>
+                <li>If our teacher has a low pass@k, synthetic data generation becomes expensive. What if we condition it on the student's current state like in active learning?</li>
+            </ul>
+        </section>
+
+        <section class="motivation">
+            <h2>On the Fidelity of Synthetic Data to the Original Seed Data</h2>
+            <p>
+                Wait! Synthetic instruction generation is prompt-based: given an example seed question, we ask an LLM teacher to produce a new one.
+
+                The teacher will simplify, complicate, or inject reasoning and therefore add noise to active learning data scores. So, random selection of a seed instruction for synthetic data generation is optimal?
+            </p>
+            <p>
+                 It turns out, that when we score our data before and after iterative synthetic data generation then the scores are similar: showing high rank correlations at the dataset level.
+            </p>
+            <div class="figure-container">
+                <img src="figures/synthetic_data_correlation_no_sig.png" alt="Method overview diagram" class="method-image">
+                <p class="caption"><strong>Figure 2: The rank correlations between original and synthetic dataset scores from iterative synthetic data generation.</strong> We plot student loss and reward scores and show Spearman's rank correlations (\(\rho\)) between dataset medians before and after synthetic data generation. We zoom in on relationships at an individual data-point level where there is low correlation between the original and synthetic data point scores (centre). The red line is the line of best fit to the data. All rank correlations are highly significant (p < 0.001).</p>
+            </div>
+            <p>
+                Active learners often select “difficult” data points as they provide a stronger learning signal. For synthetic instruction generation, active selection leads to lower student accuracy on the synthetic data.
+            </p>
+            <div class="figure-container">
+                <img src="figures/syn_data_diff_in_cum_acc_fixed.png" alt="Result 1: Performance comparison" class="result-image">
+                <p class="caption"><strong>Figure 3: The percentage difference in synthetic data cumulative accuracy between samples ordered by score and randomly shuffled.</strong> Data are sorted either by uncertainty (high to low) or reward (low to high). Positive values suggest that score ordering picks more difficult synthetic samples  in turn yielding lower accuracies. For each original data point we score it using the student model from the first and final iteration of iterative synthetic data generation (rows).</p>
+            </div>
+        </section>
+
+        <section class="motivation">
+            <h2>Active Synthetic Data Generation Results</h2>
+
+            <p>
+                So synthetic data retains qualities from the selected data! The best active methods are 1.3x-2x more efficient than static generation.
+            </p>
+
+            <div class="figure-container">
+                <img src="figures/ikd_learning_curve_plots_de_embed.drawio.png" alt="Result 2: Selection criteria comparison" class="result-image">
+                <p class="caption"><strong>Figure 4: Student performance over successive synthetic data iterations with growing training sets.</strong> In all cases, selection based on uncertainty (loss) performs approximately as well as LLM-based scoring strategies (rwd and llm-judge), without requiring additional queries to an LLM. Further, for tasks that are out-of-distribution for the scoring model, like Game of 24, these mechanisms can perform even worse than random sampling. Horizontal lines in each inset plot denotes the proportion of data random sampling would require to achieve the same performance as the best active selection strategy in the corresponding experiment. </p>
+            </div>
+
+
+            <p>
+                The best methods? Simplicity wins! Prioritizing high-loss points beats more expensive, complex LLM-as-a-judge methods.
+            </p>
+            <div class="figure-container">
+                <img src="figures/pairwise_matrix.drawio.png" alt="Result 3: Generalization across models" class="result-image" style="max-width: 60%;">
+                <p class="caption"><strong>Figure 5: Pairwise winrate over all datasets and methods.</strong> \(\mathbf{P}_{ij}\) corresponds to the number of times algorithm \(i\) outperforms \(j\). Overall performance is shown in the last row (lower is better).</p>
+            </div>
+        </section>
+
+        <section class="motivation">
+            <h2>Takeaways</h2>
+            <ul class="key-points">
+                <li>Active selection enables steerable synthetic data generation.</li>
+                <li>Active methods are more data efficient than static generation.</li>
+                <li>Simpler scoring methods beat complex LLM-based ones.</li>
+            </ul>
+
+
+        </section>
+
+        <section class="motivation">
+            <h2>Citation</h2>
+            <div class="bibtex">
+                <button class="copy-btn" onclick="copyBibtex()">Copy</button>
+<pre id="bibtex-text">@article{kessler2025active,
+  title={Towards Active Synthetic Data Generation for Finetuning Language Models},
+  author={Kessler, Samuel and Xia, Menglin and Diaz, Daniel Madrigal and Han, Dongge and Hashemi, Helia and Rajmohan, Saravan and Ruehle, Victor and Ash, Jordan T.},
+  journal={arXiv preprint arXiv:2512.00884},
+  year={2025}
+}</pre>
+            </div>
+        </section>
+
+    </div>
+    <script>
+        function copyBibtex() {
+            const bibtex = document.getElementById('bibtex-text').innerText;
+            navigator.clipboard.writeText(bibtex).then(() => {
+                const btn = document.querySelector('.copy-btn');
+                btn.textContent = 'Copied!';
+                setTimeout(() => btn.textContent = 'Copy', 2000);
+            });
+        }
+    </script>
+</body>
+</html>
